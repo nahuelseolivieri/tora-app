@@ -1,0 +1,12 @@
+{
+  "name": "tora-app",
+  "version": "1.2.0",
+  "private": true,
+  "type": "module",
+  "description": "TORA — Registrá tus rutinas, seguí tus series y superá tus marcas.",
+  "scripts": {
+    "data": "node scripts/build-data.mjs",
+    "sw": "node scripts/build-sw.mjs",
+    "serve": "node scripts/serve.mjs"
+  }
+}

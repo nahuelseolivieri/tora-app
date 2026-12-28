@@ -1,0 +1,356 @@
+================================================================================
+WARSET PR — RESUMEN TÉCNICO Y DE PRODUCTO PARA OTRO AGENTE
+================================================================================
+Generado: 27/12/2026
+Carpeta raíz: D:\Windows\Documentos\Proyectos - Open Code\App - Gym V2
+Estado: app funcional y completa en disco (v1.1). Sin repo git, sin commits.
+
+--------------------------------------------------------------------------------
+1. QUÉ ES LA APP
+--------------------------------------------------------------------------------
+WARSET PR es una PWA (web app instalable) en español rioplatense para registrar
+entrenamientos de gimnasio. Pensada para Android, offline-first, sin cuentas,
+sin anuncios, sin backend propio. Los datos quedan en localStorage del teléfono.
+Se comparte por WhatsApp pasando la URL publicada (Netlify Drop).
+
+Marca / copy fijo:
+  - Nombre: WARSET PR
+  - Claim: "UN SET A LA MUERTE."
+  - Sub: "El único rival sos vos de ayer."
+  - Vocabulario: SOLO gimnasio simple (rutinas, ejercicios, series, descanso,
+    resultado, récord, ajustes). NO usar jerga de lucha / UFC / Baki / Yates /
+    Mentzer en textos visibles. La estética es agresiva tipo cartel de gym,
+    pero el lenguaje es cotidiano y claro.
+
+Paleta (css/app.css :root):
+  - Fondo negro:        --bg #0A0A0A (surface #141416, surface2 #1C1C1F, line #2C2C31)
+  - Hueso (texto):      --ink #EDE6D6 (ink-dim #B7B0A2, muted #8B867B)
+  - Rojo sangre (CTA):  --red #B11226 (red-hot #E11D2E, red-deep #6E0A16)
+  - Oro (SOLO PR):      --gold #C9A227 (gold-soft #E3C15A)
+  - Mejora:             --win #2FBF71
+  - Igual:              --draw #F2A900
+  - Baja:               --loss #FF453A
+
+Fuentes locales en fonts/: Anton (títulos), Barlow y Barlow Condensed (cuerpo/números).
+Iconos propios en icons/: icon-192.png, icon-512.png, maskable-512.png.
+Ancho máximo de layout: 560 px, centrado (pensado para celular en portrait).
+
+--------------------------------------------------------------------------------
+2. STACK Y ESTRUCTURA DE ARCHIVOS
+--------------------------------------------------------------------------------
+PWA estática, vanilla JS con ES modules (<script type="module" src="js/app.js">).
+NO hay build tooling, npm install ni framework. package.json solo tiene scripts
+que llaman al Node portable.
+
+Archivos:
+  index.html               Entrada: #topbar, #view, #bottomnav, #timerbar, #overlay, #toast
+  manifest.webmanifest     PWA standalone, portrait, es, theme #0A0A0A
+  css/app.css              2496 líneas: estilos base + bloque v1.1 al final
+                           (nuevos componentes, foco visible, táctiles >=44px,
+                           contraste, timer/layout, modales, responsive)
+  js/app.js                boot, ruteo por hash, chrome (topbar + bottomnav),
+                           registro de SW, beforeinstallprompt, navigator.storage.persist
+  js/nav.js                go(hash), refresh() => despacha 'war:refresh'
+  js/store.js              ÚNICA fuente de verdad: estado, persistencia, normalización,
+                           recomputeDerivedState, rutinas, sesión activa, PRs, balance
+  js/templates.js          PRESET_GROUPS (4 grupos), defaultRest, defaultPlan, ISOLATION_IDS
+  js/exercises.js          carga data/exercises.json, búsqueda, nombres ES, imágenes
+  js/picker.js             overlay selector de ejercicios: recientes, filtros, multiselección
+  js/session-actions.js    startTemplate(): maneja conflicto con sesión en curso
+  js/timer.js              timer de descanso (barra global), campana WebAudio,
+                           vibración, wake lock
+  js/ui.js                 ICON (SVG inline), logoMark, wordmarkHtml, openOverlay/
+                           closeOverlay/dismissOverlay/confirmDialog, toast,
+                           verdictChip, verdictLabel, fmtBest, deltaChips, exMediaHtml
+  js/util.js               uid, fechas, unidades kg/lb, formato números, perfOf, esc, norm
+  js/views/onboarding.js   bienvenida, unidad, elegir cómo arrancar
+  js/views/home.js         inicio: rutina sugerida / reanudar / estado músculos / récord
+  js/views/routines.js     lista de rutinas, plantillas clásicas, detalle + sheet de ejercicio
+  js/views/session.js      pantalla de entrenamiento guiada (una serie activa)
+  js/views/summary.js      resultado tras finalizar + editar/borrar entrenamiento
+  js/views/record.js       último entrenamiento, PRs, balance, historial, marcas, sparkline
+  js/views/settings.js     unidad, sonido/vibración, ayuda, instalar, compartir, backup, reset
+  data/exercises.json      897 ejercicios (free-exercise-db CC0), 86 curados con nombre ES
+  data/img/                172 imágenes JPG offline (86 carpetas x 2 poses) de los curados
+  sw.js + sw-manifest.js   service worker cache-first + manifiesto generado
+  scripts/serve.mjs        servidor estático local (puerto 5173 por defecto, 0.0.0.0)
+  scripts/build-sw.mjs     regenera sw-manifest.js y versión del caché
+  scripts/build-data.mjs / scripts/curated.mjs  utilidades para generar data/exercises.json
+  iniciar-servidor.bat      doble clic en Windows: detecta Node portable y levanta serve.mjs
+  README.md                guía de uso y publicación (pendiente de actualizar a v1.1)
+
+Entorno de herramientas (IMPORTANTE):
+  NO hay node/npm/git/python en PATH. Usar Node portable:
+  C:\Users\Nahuel\AppData\Local\Temp\opencode\war\node\node-v22.14.0-win-x64\node.exe
+  (iniciar-servidor.bat ya lo detecta automáticamente en %LOCALAPPDATA%.)
+
+--------------------------------------------------------------------------------
+3. MODELO DE DATOS (localStorage, clave "warset_pr_v1")
+--------------------------------------------------------------------------------
+defaultState() en js/store.js (version: 2):
+{
+  version: 2,
+  onboarded: false,
+  profile: { unit: 'kg'|'lb', sound: true, vibration: true, sessionHelpSeen: false },
+  templates: [ { id, name, presetKey, presetGroup, createdAt,
+                 exercises: [ { exerciseId, isMain, rest, sets, reps } ] } ],
+  sessions:  [ { id, templateId, templateName, date (YYYY-MM-DD),
+                 startedAt, finishedAt,
+                 exercises: [ {
+                   exerciseId, isMain, rest, targetSets, targetReps,
+                   sets: [ { type, done, toFailure, weightKg, reps, techniques } ],
+                   best: { weightKg, reps, perf } | null,
+                   verdict: 'win'|'draw'|'loss'|'first'|null,
+                   deltaWeightKg, deltaReps, ratio, prev, prevDate,
+                   isPR, hadPrevPR
+                 } ],
+                 mainVerdict: 'win'|'draw'|'loss'|null
+               } ],
+  prs: { [exerciseId]: { weightKg, reps, perf, date, sessionId } },
+  activeSession: null | { id, templateId, templateName, date, startedAt,
+                          reopened?, exercises: [ ... targetSets/targetReps/sets ] }
+}
+
+Tipos de serie (sets[].type):
+  - 'work'      : serie de trabajo. LA ÚNICA que cuenta para resultado/PR.
+  - 'warmup50'  : aproximación 50% (no cuenta)
+  - 'warmup80'  : aproximación 80% (no cuenta)
+  techniques (array en series de trabajo, se anotan pero NO cambian el resultado):
+  - { type: 'rest_pause', restSec, reps }
+  - { type: 'drop_set', weightKg, reps }
+  - toFailure: boolean (al fallo, tampoco cambia el resultado)
+
+loadState(), importData() normalizan (buildState) y SIEMPRE llaman
+recomputeDerivedState(). Eso reconstruye PRs, veredictos, deltas y mainVerdict
+en orden cronológico a partir de las sesiones guardadas. Por eso borrar o
+reabrir una sesión recalcula todo correctamente.
+
+--------------------------------------------------------------------------------
+4. REGLAS DE NEGOCIO (no modificar sin avisar)
+--------------------------------------------------------------------------------
+Rendimiento (js/util.js):
+  e1rm(w, r) = w * (1 + r/30)            (Epley simplificado)
+  perfOf(weightKg, reps) = weightKg > 0 ? e1rm(weightKg, reps) : reps
+  (si peso = 0 es peso corporal y compara solo repeticiones)
+
+Mejor serie del ejercicio (bestWorkSet en store.js):
+  Solo series type === 'work' con done !== false y reps > 0.
+  Elige mayor perf; desempata por mayor weightKg y luego mayor reps.
+
+Veredicto (recomputeDerivedState):
+  Si no hay marca previa del ejercicio => 'first' (primera marca, punto de partida;
+    NO suma al balance).
+  ratio = best.perf / prev.perf
+  win  si best.perf >  prev.perf * 1.02   (mejoró más del 2%)
+  loss si best.perf <  prev.perf * 0.98   (bajó más del 2%)
+  draw en el medio (tolerancia ±2%, se explica en la UI)
+  deltaWeightKg = best.weightKg - prev.weightKg (en kg, se convierte al mostrar)
+  deltaReps = best.reps - prev.reps
+  PR histórico: se actualiza si !oldPR || best.perf > oldPR.perf.
+  s.mainVerdict = verdict del ejercicio con isMain (solo si es win/draw/loss).
+
+Balance (getRecord): cuenta wins/draws/losses de mainVerdict sobre todas las
+sesiones; compared = wins+draws+losses; total = sesiones.length.
+
+Series y descanso por defecto (templates.js):
+  principal (isMain): 3x8, descanso 180 s
+  aislación (ISOLATION_IDS): 3x12, descanso 60 s
+  resto: 3x10, descanso 120 s
+  Opciones de descanso: 60 / 120 / 180 s (en UI: 1:00, 2:00, 3:00).
+  Al cambiar descanso durante la sesión (setActiveRest) también se guarda en la
+  rutina de origen para la próxima vez.
+
+Timer (js/timer.js):
+  −15 s / +15 s / SALTAR / "A LA SERIE" al terminar; campana de box con 3
+  campanazos (WebAudio), vibración [220,90,220,90,420], wake lock de pantalla
+  mientras hay sesión activa. Se oculta solo a los 8 s de terminado.
+  Animaciones/sonido controlados por profile.sound y profile.vibration.
+
+--------------------------------------------------------------------------------
+5. RUTEOS Y FLUJOS (hash routing en js/app.js)
+--------------------------------------------------------------------------------
+Rutas: #/home, #/routines, #/routine/:id, #/session, #/summary/:id, #/record,
+#/settings. Sin onboarding, cualquier ruta cae a onboarding; topbar y nav
+ocultos en onboarding y en #/session. closeOverlay() se llama en cada render de
+ruta para no dejar modales colgados con back/forward.
+
+ONBOARDING (views/onboarding.js):
+  Sin edad, peso ni estatura. Solo elige unidad (kg/lb) y cómo arrancar:
+  - "DE CERO" (selección por defecto): crea rutina "MI RUTINA" vacía y abre
+    #/routine/:id con guía paso a paso (Paso 1: nombre, Paso 2: agregar ejercicio).
+  - Plantillas clásicas (multiselección): FULL BODY (1), TORSO / PIERNA (2),
+    PUSH / PULL / LEGS (3), ARNOLD SPLIT (3). Se agregan como copias editables.
+  - CTA dinámico: "ARMAR MI RUTINA" / "EMPEZAR CON <GRUPO>" (si 1 grupo de
+    1 rutina, arranca sesión directo) / "GUARDAR Y ELEGIR RUTINA".
+
+HOME (views/home.js):
+  Prioridad: (1) si hay activeSession, card de reanudar ( si es de hoy;
+  si es vieja ofrece "DESCARTAR ENTRENAMIENTO VIEJO"); (2) si no, rutina
+  sugerida = la menos recientemente entrenada (o sin historial), con botón
+  "EMPEZAR RUTINA"; (3) si no hay rutinas, invitación a crear.
+  Debajo: "OTRAS RUTINAS" (carrusel), estado por zona muscular (details),
+  y tira de récord (wins/draws/losses/PR) cuando hay historial.
+
+RUTINAS (views/routines.js):
+  Lista de rutinas + botón + NUEVA RUTINA + plantillas clásicas (una vez
+  agregadas muestran "AGREGADA" y no se pueden volver a agregar).
+  Detalle: input de nombre editable, fila por ejercicio (miniatura, músculo,
+  sets×reps, descanso, stamp PRINCIPAL), "EMPEZAR ESTA RUTINA",
+  "+ AGREGAR EJERCICIO", "BORRAR RUTINA".
+  Sheet de ejercicio (openOverlay): hacer principal, steppers de series (1-10)
+  y reps (1-50), descanso 60/120/180, subir/bajar orden, quitar de la rutina.
+  Si se quita el principal, el primero pasa a serlo con descanso 180.
+
+PICKER (js/picker.js):
+  Overlay con búsqueda, chips de músculo (TODOS + 7 grupos), sección
+  "RECIENTES O DE TUS RUTINAS" (hasta 8, getRecentExerciseIds), lista del
+  resto (tope 80 con aviso "escribí para afinar"). Multiselección con botón
+  final "AGREGAR N EJERCICIOS". Los ya agregados aparecen con ✓ deshabilitados.
+  Búsqueda por tokens: searchExercises() exige que TODAS las palabras estén
+  en el nombre español o inglés normalizado (así "press banca" encuentra
+  "Press de banca con barra"). Excluye categorías stretching y cardio.
+  Curados primero, luego resto alfabético.
+
+SESIÓN GUIADA (views/session.js):
+ Una sola serie activa por ejercicio; el resto de las hechas aparecen
+ colapsadas en filas "SERIE N · peso × reps" con EDITAR (la desmarca y la
+ devuelve a activa). Progreso "SERIES DE TRABAJO done/total" arriba.
+  - Stepper de peso (±2,5 kg o ±5 lb) y de reps (±1) + input editable sin
+    perder foco (evento 'input' actualiza store sin re-render).
+  - "SERIE HECHA" (toggleDone): valida reps > 0, guarda, autocompleta peso y
+    reps de la siguiente serie pendiente, vibra 18 ms, arranca el descanso
+    (solo si es serie de trabajo) con etiqueta "PRÓXIMO: ..." o "SIGUIENTE: ...".
+  - "MÁS OPCIONES" (details): + AL FALLO, + REST-PAUSE (pausa s + reps extra),
+    + DROP SET (peso + reps, sugiere 80% del peso redondeado), QUITAR SERIE.
+    Los extras se anotan y muestran chips, pero NO cambian el resultado.
+  - "+ AGREGAR SERIE EXTRA" y "CALENTAMIENTO (OPCIONAL)" con + APROX. 50 %
+    y + APROX. 80 % (peso calculado sobre la referencia y redondeado a
+    1,25 kg / 2,5 lb; 8 y 5 reps). No cuentan para el resultado.
+  - Botón "DESCANSO 60s/120s/180s" abre modal para cambiarlo en caliente.
+  - Primera sesión: modal "ASÍ SE USA" (3 pasos) una sola vez,
+    profile.sessionHelpSeen = true; se puede reler en Ajustes.
+  - "FINALIZAR ENTRENAMIENTO": si hay series de trabajo pendientes o
+    ejercicios sin series hechas, pide confirmación explicando que el
+    resultado se calcula solo con lo hecho. Luego finalizeActiveSession(),
+    stopTimer(), limpia estado UI y va a #/summary/:id.
+  - "DESCARTAR ENTRENAMIENTO" con confirmación.
+
+RESULTADO (views/summary.js):
+  Frase clara grande: "HOY LEVANTASTE MÁS QUE TU ÚLTIMA VEZ" / "MISMO
+  RENDIMIENTO..." / "HOY HICISTE UN POCO MENOS..." / "PRIMERA VEZ QUE
+  REGISTRÁS ESTE EJERCICIO..." / "HOY NO MARCASTE EL EJERCICIO PRINCIPAL...".
+  Palabra de veredicto (MEJORASTE / IGUALASTE / BAJASTE / PRIMERA MARCA),
+  HOY peso×reps vs "antes ...", nota de ±2%, chips de extras, badge PR
+  ("PR INICIAL" / "NUEVO PR"), <details> "VER DETALLE NUMÉRICO" (HOY VS
+  ÚLTIMA VEZ, deltas de peso/reps, 1RM estimado).
+  Banner "PRIMER ENTRENAMIENTO GUARDADO" si es el primero del historial.
+  <details> "OTROS EJERCICIOS DE HOY" con filas por ejercicio.
+  Botones: VOLVER AL INICIO, VER MI RÉCORD, EDITAR ENTRENAMIENTO,
+  BORRAR ENTRENAMIENTO.
+  - EDITAR => confirm + reopenSession(id): saca la sesión del historial,
+    recalcula derived state, la pone como activeSession con reopened: true,
+    recupera las series del plan que faltaban (targetSets/targetReps/rest),
+    y al renderizar se auto-expanden los ejercicios completados.
+  - BORRAR => confirm + deleteSession(id): borra y recalcula PRs y balance.
+
+RÉCORD (views/record.js):
+  Último entrenamiento (link a summary), "TUS PR" (top 5 + details "VER
+  TODOS"), balance explicado ("BALANCE · X DE Y ENTRENAMIENTOS CUENTAN",
+  nota: solo cuentan los que tienen marca anterior en el principal),
+  últimos 10 entrenamientos (clicables), y "MARCAS POR EJERCICIO":
+  <details> por ejercicio mostrando las últimas 3 marcas (ÚLTIMA/ANTERIOR/
+  PREVIA), series de la última (con extras), PR, y sparkline de barras con
+  las últimas 5 marcas. Nota: "Se muestran las últimas 3 marcas. Las
+  anteriores quedan guardadas solo en tu respaldo." (el historial COMPLETO
+  sí queda en state.sessions y en el JSON de backup).
+
+AJUSTES (views/settings.js):
+  Unidad kg/lb (solo cambia presentación/carga; las marcas se guardan en kg),
+  switches de sonido y vibración, "¿CÓMO FUNCIONA WARSET PR?" (modal de 6
+  pasos), card INSTALAR APP (solo visible si llegó beforeinstallprompt),
+  "COMPARTIR WARSET PR" (navigator.share o copiar link al portapapeles),
+  EXPORTAR/IMPORTAR BACKUP JSON (import pide confirmación y reemplaza todo),
+  "BORRAR TODOS MIS DATOS" (resetAll), pie "WARSET PR · v1.1".
+
+--------------------------------------------------------------------------------
+6. OFFLINE, SERVICE WORKER Y PUBLICACIÓN
+--------------------------------------------------------------------------------
+sw.js: cache-first. Precarga todo lo de sw-manifest.js con importScripts.
+  - Navegación: devuelve index.html cacheado.
+  - Mismo origen: cache-first con fallback a red y cacheo.
+  - cdn.jsdelivr.net: cache runtime (REMOTE_CACHE = 'warset-remote-v1') para
+    imágenes de ejercicios no curados.
+  - install usa skipWaiting(), activate borra caches 'warset-*' viejos y
+    clients.claim().
+
+sw-manifest.js generado (última corrida):
+  WAR_VERSION = "42e947dc51-my5723qv"; 205 archivos, 11.14 MB.
+  Si se edita index.html, css/, js/, fonts/, icons/ o data/, correr:
+    <NODE> scripts/build-sw.mjs
+  Eso cambia la versión del caché para que las apps instaladas se actualicen.
+  Al probar en navegador tras cambios: desregistrar SW + borrar caches +
+  limpiar localStorage antes de recargar, si no se ve lo nuevo.
+
+Publicación prevista: Netlify Drop (https://app.netlify.com/drop), arrastrar
+la carpeta completa que contiene index.html => https://algo.netlify.app.
+Luego abrir en Chrome de Android → Instalar aplicación. Por http://192.168.x.x
+sirve para ver/usable en la misma Wi-Fi pero NO instala ni registra SW (requiere
+HTTPS). Primera carga ~11 MB con conexión; después offline.
+
+--------------------------------------------------------------------------------
+7. VERIFICACIÓN YA REALIZADA
+--------------------------------------------------------------------------------
+- node --check en todos los archivos JS: OK.
+- scripts/build-sw.mjs ejecutado tras los últimos cambios: OK.
+- Smoke tests automatizados por DOM en http://localhost:5173/ (limpiando SW,
+  caches y localStorage antes de cada corrida), cubriendo:
+  onboarding DE CERO y presets (1 y varias), builder/sheet/rename/main/
+  descanso/sets×reps, picker (recientes, multiselección, búsqueda por tokens),
+  sesión guiada (steppers, SERIE HECHA y autocompletado, timer +15/−15/saltar/
+  terminado, selector de descanso, al fallo/rest-pause/drop set, calentamiento,
+  serie extra, editar/deshacer, colapsar), finalizar con series pendientes,
+  resultado (primera marca, detalle, otros ejercicios), editar/reabrir/
+  descartar/borrar sesión, récord/PR/balance/sparkline y recompute tras borrar,
+  ajustes (kg/lb, toggles, ayuda, compartir, export/import, reset), home
+  (reanudar, descartar sesión vieja, conflicto al iniciar otra rutina).
+- Los screenshots no eran inspeccionables en el entorno; se validaron
+  estados y valores del DOM mediante evaluación de scripts de navegador.
+
+Fixes recientes importantes (ya aplicados):
+  - lastSessionRendered en views/session.js: al cambiar de sesión se limpian
+    expandedDone/draft; si session.reopened, auto-expande ejercicios completados.
+  - closeOverlay() al inicio de renderRoute() para modales colgados con hashchange.
+  - Búsqueda por tokens en exercises.js ("press banca" coincide).
+  - reopenSession() y finalizeActiveSession() preservan rest/targetSets/
+    targetReps y recuperan series planificadas pendientes al reabrir.
+  - Confirmación al finalizar si quedan series de trabajo sin hacer.
+
+--------------------------------------------------------------------------------
+8. PENDIENTE / PRÓXIMOS PASOS
+--------------------------------------------------------------------------------
+1. Actualizar README.md para reflejar flujos v1.1 (sesión guiada, picker
+   multiselección, editar/borrar entrenamiento, ayuda, compartir, backup).
+2. Si se hace un smoke final: levantar serve.mjs en 5173, desregistrar SW y
+   borrar caches/localStorage, y revalidar los 3 fixes recientes (reabrir
+   sesión parcialmente finalizada, finalizar con pendientes, búsqueda tokens).
+3. Cuando el usuario lo pida: guiar publicación en Netlify Drop y prueba real
+   en Android Chrome (instalar PWA, modo offline, compartir por WhatsApp).
+
+--------------------------------------------------------------------------------
+9. TRAMPAS Y CONSEJOS PARA QUIEN RETOME
+--------------------------------------------------------------------------------
+- Todo el texto visible debe estar en español rioplatense, simple, sin jerga
+  de artes marciales (aunque el logo/claim mantenga "UN SET A LA MUERTE").
+- Nunca recomputar PRs a mano en una vista: usar recomputeDerivedState() desde
+  store.js tras mutar sessions (loadState/importData/reopen/delete/finalize ya
+  lo hacen).
+- Los pesos SIEMPRE se guardan en kg en el estado; la unidad kg/lb solo se
+  aplica al mostrar y al parsear inputs (toDisplayWeight / toKg en util.js).
+- Después de cualquier cambio de archivos precacheados, regenerar sw-manifest.js
+  con scripts/build-sw.mjs, si no los usuarios con PWA instalada verán versión
+  vieja (cache-first).
+- El servidor local de pruebas estuvo en http://localhost:5173/; si el shell de
+  background fue cancelado, relanzar iniciar-servidor.bat o serve.mjs 5173.
+- No existe control de versiones: cuidado al sobrescribir archivos; todo cambio
+  está solo en disco.
+================================================================================

@@ -1,0 +1,17 @@
+{
+  "background": "#0E0C0A",
+  "surface": "#171410",
+  "surface2": "#201C17",
+  "line": "#302820",
+  "text": "#F5F0E8",
+  "textDim": "#C0B8A8",
+  "muted": "#9A9388",
+  "accent": "#C8511A",
+  "accentBright": "#E8611A",
+  "accentDark": "#8A3A0F",
+  "gold": "#D4A012",
+  "goldSoft": "#E8C050",
+  "win": "#3FD47A",
+  "draw": "#F0A500",
+  "loss": "#FF4040"
+}
